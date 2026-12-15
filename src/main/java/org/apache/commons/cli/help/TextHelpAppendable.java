@@ -63,14 +63,15 @@ public class TextHelpAppendable extends FilterHelpAppendable {
     // @formatter:on
 
     /**
-     * Finds the next text wrap position after {@code startPos} for the text in {@code text} with the column width {@code width}. The wrap point is the last
-     * position before startPos+width having a whitespace character (space, \n, \r). If there is no whitespace character before startPos+width, it will return
-     * startPos+width.
+     * Finds the next text wrap position starting at {@code startPos} for the text in {@code text} with the column width {@code width}. An explicit line break
+     * before the width boundary takes precedence. Otherwise, if wrapping is needed, the wrap point is the last whitespace position after {@code startPos} at
+     * or before the boundary. If there is no such whitespace, the hard wrap leaves one column unused when possible and never splits a valid surrogate pair.
+     * A surrogate pair at the start of a line may exceed the width.
      *
      * @param text     The text being searched for the wrap position
      * @param width    width of the wrapped text
      * @param startPos position from which to start the lookup whitespace character
-     * @return position on which the text must be wrapped or @{code text.length()} if the wrap position is at the end of the text.
+     * @return position on which the text must be wrapped or {@code text.length()} if the wrap position is at the end of the text.
      */
     public static int indexOfWrap(final CharSequence text, final int width, final int startPos) {
         if (width < 1) {
@@ -99,8 +100,16 @@ public class TextHelpAppendable extends FilterHelpAppendable {
                 break;
             }
         }
-        // if we found it return it, otherwise just chop at limit
-        return pos > startPos ? pos : limit - 1;
+        if (pos > startPos) {
+            return pos;
+        }
+        // Preserve the hard-wrap offset, but consume at least one character.
+        final int wrap = Math.max(startPos + 1, limit - 1);
+        if (Character.isSurrogatePair(text.charAt(wrap - 1), text.charAt(wrap))) {
+            // Wrap before the pair unless that would leave the line empty.
+            return wrap - 1 > startPos ? wrap - 1 : wrap + 1;
+        }
+        return wrap;
     }
 
     /**
@@ -313,7 +322,7 @@ public class TextHelpAppendable extends FilterHelpAppendable {
         final Queue<String> result = new LinkedList<>();
         int wrapPos = 0;
         int lastPos;
-        final int wrappedMaxWidth = style.getMaxWidth() - indent.length();
+        final int wrappedMaxWidth = Math.max(1, style.getMaxWidth() - indent.length());
         while (wrapPos < columnData.length()) {
             final int workingWidth = wrapPos == 0 ? style.getMaxWidth() : wrappedMaxWidth;
             lastPos = indexOfWrap(columnData, workingWidth, wrapPos);

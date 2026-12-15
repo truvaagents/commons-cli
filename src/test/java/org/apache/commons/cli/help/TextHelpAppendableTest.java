@@ -421,6 +421,32 @@ final class TextHelpAppendableTest {
     }
 
     @Test
+    void testPrintWrappedSurrogatePairAtHardWrap() throws IOException {
+        final String emoji = "\uD83D\uDC4D";
+        final TextStyle style = TextStyle.builder().setMaxWidth(4).get();
+
+        underTest.printWrapped("ab" + emoji + "x", style);
+
+        assertEquals(Arrays.asList("ab", emoji + "x"), IOUtils.readLines(new StringReader(sb.toString())));
+    }
+
+    @Test
+    void testPrintWrappedSurrogatePairsAtWidthOne() throws IOException {
+        final String emoji = "\uD83D\uDC4D";
+        final String text = emoji + "x" + emoji;
+        underTest.setMaxWidth(1);
+        underTest.setLeftPad(0);
+
+        // Check that each wrap advances before rendering, so a regression fails rather than looping.
+        assertEquals(2, TextHelpAppendable.indexOfWrap(text, 1, 0));
+        assertEquals(3, TextHelpAppendable.indexOfWrap(text, 1, 2));
+        assertEquals(text.length(), TextHelpAppendable.indexOfWrap(text, 1, 3));
+        underTest.printWrapped(text);
+
+        assertEquals(Arrays.asList(emoji, "x", emoji), IOUtils.readLines(new StringReader(sb.toString())));
+    }
+
+    @Test
     void testResize() {
         TextStyle.Builder tsBuilder = TextStyle.builder().setIndent(2).setMaxWidth(3);
         underTest.resize(tsBuilder, 0.5);
